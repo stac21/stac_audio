@@ -8,6 +8,7 @@
 #include <stac_audio/oscillators.hpp>
 #include <stac_audio/file_utils.hpp>
 #include <stac_audio/interpolator.hpp>
+#include <stac_audio/filters.hpp>
 
 #include <portaudio.h>
 #include <sndfile.h>

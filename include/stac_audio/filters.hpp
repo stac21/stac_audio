@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include "signals.hpp"
 #include "math.hpp"
 
@@ -17,7 +19,7 @@ struct Filter {
 	bool insert(sample_type sample) {
 		derived_type& derived = static_cast<derived_type&>(*this);
 
-		derived._insert(std::move(sample));
+		derived.insert_(std::move(sample));
 
 		return this->is_primed();
 	}
@@ -26,7 +28,14 @@ struct Filter {
 	bool is_primed() const {
 		derived_type& derived = static_cast<derived_type&>(*this);
 
-		return derived._is_primed();
+		return derived.is_primed_();
+	}
+
+	[[nodiscard]]
+	sample_type calc_sample() const {
+		const derived_type& derived = static_cast<const derived_type&>(*this);
+
+		return derived.calc_sample_();
 	}
 
 private:
@@ -35,7 +44,7 @@ private:
 };
 
 template<typename _sample_t, typename _tap_t>
-struct FIRFilter : public Filter<FIRFilter<_sample_t, _tap_t>>{
+struct FIRFilter : public Filter<FIRFilter<_sample_t, _tap_t>> {
 	using tap_type = _tap_t;
 	using sample_type = _sample_t;
 
@@ -74,7 +83,7 @@ private:
 	std::vector<sample_type> samples;
 	typename decltype(samples)::iterator insert_iterator;
 
-	void _insert(sample_type sample) {
+	void insert_(sample_type sample) {
 		if (this->insert_iterator == this->samples.end()) {
 			this->insert_iterator = this->samples.begin();
 		}
@@ -89,9 +98,28 @@ private:
 	}
 
 	[[nodiscard]]
-	bool _is_primed() const {
+	bool is_primed_() const {
 		return this->samples.size() == this->taps.size();
 	}
+
+	[[nodiscard]]
+	sample_type calc_sample_() const {
+		sample_type result = {};
+
+		for (size_t i = 0; i < this->samples.size(); i++) {
+			result += this->taps.at(i) * this->samples.at(i);
+		}
+
+		return result;
+	}
+};
+
+template<typename _sample_t>
+struct IIRFilter : public Filter<IIRFilter<_sample_t>> {
+	using sample_type = _sample_t;
+
+private:
+	std::function<sample_type()> calc_function;
 };
 
 // NOTE: I think that I would need a copy of the previous "wave" stored in order

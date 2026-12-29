@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ostream>
 #include <type_traits>
 
 namespace dsp {
@@ -9,6 +10,12 @@ struct Frame {
 
 	sample_type left_sample = {};
 	sample_type right_sample = {};
+
+	friend std::ostream& operator<<(std::ostream& stream, const Frame& frame) {
+		stream << "left_sample: " << frame.left_sample << ", right_sample: " << frame.right_sample;
+
+		return stream;
+	}
 
 	template<typename _Number> requires std::is_arithmetic_v<_Number>
 	Frame& operator*=(const _Number f) {
@@ -37,50 +44,27 @@ struct Frame {
 	}
 	template<typename _Number> requires std::is_arithmetic_v<_Number>
 	friend Frame operator/(const _Number lhs, const Frame& rhs) {
-		return rhs * lhs;
+		return rhs / lhs;
 	}
 	template<typename _Number> requires std::is_arithmetic_v<_Number>
 	friend Frame operator/(Frame lhs, const _Number rhs) {
-		lhs *= rhs;
+		lhs /= rhs;
 
 		return lhs;
 	}
 
-	template<typename _Number> requires std::is_arithmetic_v<_Number>
 	Frame& operator-=(const Frame& other) {
 		this->left_sample -= other.left_sample;
 		this->right_sample -= other.right_sample;
 
 		return *this;
 	}
-	template<typename _Number> requires std::is_arithmetic_v<_Number>
-	friend Frame operator-(const _Number lhs, const Frame& rhs) {
-		return rhs * lhs;
-	}
-	template<typename _Number> requires std::is_arithmetic_v<_Number>
-	friend Frame operator-(Frame lhs, const _Number rhs) {
-		lhs *= rhs;
 
-		return lhs;
-	}
-
-
-	template<typename _Number> requires std::is_arithmetic_v<_Number>
 	Frame& operator+=(const Frame& other) {
 		this->left_sample += other.left_sample;
 		this->right_sample += other.right_sample;
 
 		return *this;
-	}
-	template<typename _Number> requires std::is_arithmetic_v<_Number>
-	friend Frame operator+(const _Number lhs, const Frame& rhs) {
-		return rhs * lhs;
-	}
-	template<typename _Number> requires std::is_arithmetic_v<_Number>
-	friend Frame operator+(Frame lhs, const _Number rhs) {
-		lhs *= rhs;
-
-		return lhs;
 	}
 };
 }

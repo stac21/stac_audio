@@ -348,13 +348,17 @@ bool process_volume_message(AudioThreadData& atd) {
 }
 
 bool process_stop_message(AudioThreadData& atd) {
-	StateTransition state_transition = {
-		.next_state = AudioThreadState::IDLE,
-		.transition_condition = [](const AudioThreadData& data) { return data.amplitude_interpolator.is_target_reached(); }
-	};
-	atd.state_transition = std::move(state_transition);
+	if (atd.state == AudioThreadState::PLAYING) {
+		StateTransition state_transition = {
+			.next_state = AudioThreadState::IDLE,
+			.transition_condition = [](const AudioThreadData& data) { return data.amplitude_interpolator.is_target_reached(); }
+		};
+		atd.state_transition = std::move(state_transition);
 
-	atd.amplitude_interpolator.set_values(atd.amplitude_interpolator.get_current_val(), dsp::SAMPLE_SILENCE);
+		atd.amplitude_interpolator.set_values(atd.amplitude_interpolator.get_current_val(), dsp::SAMPLE_SILENCE);
+	} else {
+		atd.state = AudioThreadState::IDLE;
+	}
 
 	return true;
 }

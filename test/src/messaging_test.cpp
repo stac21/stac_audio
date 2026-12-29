@@ -141,9 +141,15 @@ int32_t audio_thread(dsp::Signal<dsp::frame_real_t> signal) {
 	if (!atd.debug_buffer->samples.empty()) {
 		std::cout << "Writing debug samples to disk\n";
 
-		const std::filesystem::path path(stac::file_utils::get_executable_path().value() / "debug_buffer.sig");
+		const auto now = std::chrono::system_clock::now();
+		const auto local_time_seconds = std::chrono::floor<std::chrono::seconds>(std::chrono::current_zone()->to_local(now));
 
-		const  stac::file_utils::WriteResult write_result = stac::file_utils::write_signal_to_file(*atd.debug_buffer, path.string());
+		std::stringstream file_name_str_stream;
+		file_name_str_stream << "debug_buffer" << std::format("{:%Y-%m-%d_%H-%M-%S}", local_time_seconds) << ".sig";
+
+		const std::filesystem::path path(stac::file_utils::get_executable_path().value() / file_name_str_stream.str());
+
+		const stac::file_utils::WriteResult write_result = stac::file_utils::write_signal_to_file(*atd.debug_buffer, path.string());
 
 		if (write_result != stac::file_utils::WriteResult::SUCCESS) {
 			std::cout << "Failed to write debug buffer to " << path << ", error: " << static_cast<uint32_t>(write_result) << "\n";

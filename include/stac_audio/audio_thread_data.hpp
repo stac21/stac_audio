@@ -1,6 +1,5 @@
 #pragma once
 
-#include <complex>
 #include <functional>
 #include <optional>
 #include <tuple>
@@ -8,6 +7,8 @@
 #include "dsp_declarations.hpp"
 #include "signals.hpp"
 #include "interpolator.hpp"
+#include "oscillators.hpp"
+#include "track.hpp"
 
 enum class AudioThreadState {
 	PLAYING = 0,
@@ -27,7 +28,6 @@ struct AudioThreadData {
 	AudioThreadState                                       state            = AudioThreadState::IDLE;
 	/// The next state to transition to. If there is no next state to transition to then this will have no value
 	std::optional<StateTransition>                         state_transition = std::nullopt;
-	const dsp::Signal<dsp::frame_real_t>*                  signal           = nullptr;
 	dsp::Signal<dsp::frame_real_t, dsp::FRAMES_PER_BUFFER> wave;
 	size_t                                                 sample_index     = 0;
 	/// Volume of the wave
@@ -50,6 +50,14 @@ struct AudioThreadData {
 	bool                                                   record_debug_samples = false;
 	stac::Interpolator<dsp::amplitude_t>                   amplitude_interpolator;
 	bool                                                   is_muted = false;
+	/*
+	 * These should probably be stored in containers of some sort so that there can be multiple of each
+	 * and there should be a way to add/remove them via a double-buffering method in the controller
+	 * thread or something like that, but for now having one of each is fine in order
+	 * to test the track idea
+	 */
+	stac::Track<stac::Oscillator<dsp::sample_real_t>>      oscillator_track;
+	stac::Track<const dsp::Signal<dsp::frame_real_t>*>     signal_track{nullptr};
 };
 
 /*

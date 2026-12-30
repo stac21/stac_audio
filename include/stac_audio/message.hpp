@@ -18,6 +18,10 @@ enum class MessageType {
 	EFFECT_ENABLED,  // Enable an effect
 	EFFECT_DISABLED, // Disable an effect
 	PLAY_AT,         // begin playing at specific time or frame index
+	// TODO the track toggles should really be replaced by something much more flexible than this in the very near future.
+	// Perhaps with the double-buffering idea
+	TOGGLE_OSCILLATOR_TRACK, // Toggle is_enabled for the oscillator track
+	TOGGLE_SIGNAL_TRACK,     // Toggle is_enabled for the signal track
 	RECORD_DEBUG_SAMPLES // begin recording samples to place into the debug buffer
 };
 

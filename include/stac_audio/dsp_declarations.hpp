@@ -10,6 +10,7 @@ using sample_real_t      = float;
 using sample_complex_t   = std::complex<float>;
 using phase_t            = int32_t;
 using frequency_hz_t     = double;
+using radians_t          = double;
 using amplitude_t        = float;
 using pitch_t            = double;
 using time_ms_floating_t = double;

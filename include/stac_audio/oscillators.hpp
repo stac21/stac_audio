@@ -1,68 +1,70 @@
 #pragma once
 
-#include <vector>
-#include <iostream>
 #include <numbers>
 #include <cmath>
 
 #include "dsp_declarations.hpp"
-#include "dsp_utils.hpp"
-#include "type_traits.hpp"
 
 namespace stac {
-template<typename _frame_t>
-std::vector<_frame_t> generate_sin_signal(const dsp::frequency_hz_t frequency, const dsp::sample_rate_t sample_rate) {
-	using sample_type = std::conditional_t<is_frame_v<_frame_t>, typename _frame_t::sample_type, _frame_t>;
-
-	const dsp::time_ms_floating_t period = dsp::utils::frequency_to_period(frequency);
-	const size_t num_samples = dsp::utils::sample_index_from_time(sample_rate, period);
-	std::cout << "period: " << period << ", num_samples: " << num_samples << "\n";
-
-	std::vector<_frame_t> samples;
-	samples.reserve(num_samples);
-
-	sample_type curr_sample;
-
-	for (size_t sample_index = 0; sample_index < num_samples; sample_index++) {
-		curr_sample = static_cast<sample_type>(std::sin(frequency * 2 * std::numbers::pi * (static_cast<double>(sample_index) / sample_rate)));
-
-		if constexpr (is_frame_v<_frame_t>) {
-			samples.emplace_back(curr_sample, curr_sample);
-		} else {
-			samples.emplace_back(curr_sample);
-		}
-	}
-
-	return samples;
-}
-
-// I don't think that this is actually the right way to do it,
-// but check the google thing for descriptions of ways to do sawtooth
-// properly (algorithms). There is an example in the audio_sandbox directory
-enum class SawtoothGenerationStrategy {
-	ADDITIVE = 0,
-	PHASE_ACCUMULATOR = 1,
+/*
+ * For use later when I add more types of oscillators rather than just sin waves.
+ * Note to Grantis: There is an example of how to do sawtooth wave generation
+ * within my audio_sandbox directory
+ */
+enum class OscillatorStrategy : uint8_t {
+	SIN = 0,
+	SAWTOOTH_ADDITIVE = 1,
+	SAWTOOTH_PHASE_ACCUMULATOR = 2,
+	SQUARE = 3
 };
 
-// this clearly ain't finished so don't use it
-template<typename _frame_t>
-std::vector<_frame_t> generate_sawtooth_signal(const dsp::frequency_hz_t fundamental_frequency, const uint16_t num_harmonics, const dsp::sample_rate_t sample_rate) {
-	std::vector<_frame_t> samples;
+/*
+ * currently I am choosing to just support a sin-wave oscillator
+ * but a sawtooth, square, etc. oscillator should be able to follow the same
+ * interface
+ */
+template<typename _sample_t>
+struct Oscillator {
+	using sample_type = _sample_t;
 
-	// TODO reserve proper num frames and calculate proper num samples
-	samples.reserve(1);
-	size_t num_samples = 1;
+	Oscillator() = default;
 
-	_frame_t curr_sample;
+	Oscillator(const dsp::sample_rate_t sample_rate, const dsp::phase_t initial_phase, const dsp::frequency_hz_t fundamental_frequency) :
+			sample_rate(sample_rate),
+			initial_phase(initial_phase),
+			fundamental_frequency(fundamental_frequency),
+			fundamental_frequency_radians(2 * std::numbers::pi * this->fundamental_frequency)
+	{}
 
-	for (size_t sample_index = 0; sample_index < num_samples; sample_index++) {
-		for (size_t harmonic_num = 1; harmonic_num <= num_harmonics; harmonic_num++) {
-			// curr_sample = (1 / static_cast<float>(harmonic_num)) * static_cast<_sample_t>(std::)
+	dsp::sample_rate_t sample_rate = dsp::DEFAULT_SAMPLE_RATE;
+	dsp::phase_t initial_phase = 0;
+	/*
+	 * this is a uint64 so I don't really need to worry about it reaching the maximum
+	 * and thus I can safely just increment this without wrapping around at any point
+	 * unless the user of this class decides to move the sample_index around manually
+	 */
+	size_t sample_index = 0;
 
-			// signal.frames.emplace_back(curr_sample);
-		}
+	sample_type calc_next_sample() {
+		const sample_type next_sample = static_cast<sample_type>(std::sin(this->fundamental_frequency_radians * (static_cast<double>(this->sample_index) / this->sample_rate)));
+
+		this->sample_index++;
+
+		return next_sample;
 	}
 
-	return samples;
-}
+	[[nodiscard]]
+	dsp::frequency_hz_t get_fundamental_frequency() const noexcept {
+		return this->fundamental_frequency;
+	}
+
+	void set_fundamental_frequency(const dsp::frequency_hz_t fundamental_frequency) {
+		this->fundamental_frequency = fundamental_frequency;
+		this->fundamental_frequency_radians = this->fundamental_frequency * 2 * std::numbers::pi;
+	}
+
+private:
+	dsp::frequency_hz_t fundamental_frequency = 0.0;
+	dsp::radians_t fundamental_frequency_radians = 0;
+};
 }

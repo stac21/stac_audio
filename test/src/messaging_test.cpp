@@ -35,7 +35,8 @@ bool process_play_message(AudioThreadData& atd, const dsp::time_ms_discrete_t ti
 bool process_pause_message(AudioThreadData& atd);
 bool process_volume_message(AudioThreadData& atd);
 bool process_stop_message(AudioThreadData& atd);
-bool process_effect_added(AudioThreadData& atd, const dsp::Signal<dsp::frame_real_t>* signal_ptr);
+bool process_toggle_oscillator_track(AudioThreadData& atd, dsp::frequency_hz_t tone_frequency);
+bool process_toggle_signal_track(AudioThreadData& atd);
 bool process_record_debug_samples(AudioThreadData& atd);
 void display_options();
 stac::lfmq::MessageType process_user_input();
@@ -91,7 +92,7 @@ int32_t audio_thread(dsp::Signal<dsp::frame_real_t> signal) {
 
 	atd.state = AudioThreadState::PAUSED;
 
-	atd.signal = &signal;
+	atd.signal_track.data = &signal;
 
 	// ramp-up and ramp-down within one call of the audio thread callback
 	{
@@ -105,12 +106,12 @@ int32_t audio_thread(dsp::Signal<dsp::frame_real_t> signal) {
 
 	dsp::Signal<dsp::frame_real_t> debug_signal;
 	atd.debug_buffer = &debug_signal;
-	atd.debug_buffer->sample_rate = atd.signal->sample_rate;
+	atd.debug_buffer->sample_rate = atd.signal_track.data->sample_rate;
 	atd.debug_buffer->samples.reserve(dsp::FRAMES_PER_BUFFER * 1000);
 
 	PaStream* stream = nullptr;
 
-	err = Pa_OpenStream(&stream, nullptr, &stream_params, atd.signal->sample_rate, dsp::FRAMES_PER_BUFFER,
+	err = Pa_OpenStream(&stream, nullptr, &stream_params, atd.signal_track.data->sample_rate, dsp::FRAMES_PER_BUFFER,
 		paClipOff, audio_thread_callback, &atd);
 	CHECK_PA_ERROR(err);
 
@@ -180,6 +181,12 @@ int32_t audio_thread_callback(const void* input_buffer, void* output_buffer,
 	const size_t out_buf_len = frames_per_buffer * dsp::NUM_CHANNELS;
 	// size in bytes of out_buf
 	const size_t out_buf_size = sizeof(dsp::sample_real_t) * out_buf_len;
+	/*
+	 * silence (zero-out) the wave for future processing. This way, every time this callback
+	 * is called we don't need to worry about what the previous values of the outputted samples
+	 * were as far as out_buf and wave are concerned
+	 */
+	memset(atd.wave.samples.data(), static_cast<int>(dsp::SAMPLE_SILENCE), sizeof(atd.wave.samples));
 
 	process_messages(atd, 1);
 
@@ -190,27 +197,42 @@ int32_t audio_thread_callback(const void* input_buffer, void* output_buffer,
 	switch (atd.state) {
 	case AudioThreadState::PLAYING:
 	{
-		// no need to do anything else
-		if (atd.is_muted && atd.amplitude_interpolator.is_target_reached()) {
-			memset(out_buf, static_cast<int>(dsp::SAMPLE_SILENCE), out_buf_size);
+		/*
+		 * even if audio playback is muted, we still want to do all of this work within
+		 * the PLAYING state since there is logic involved with advancing the sample index of signals,
+		 * ensuring oscillators are stepped through, etc. which will not occur if we just memset
+		 * outbuf to 0 then break early
+		 */
 
-			break;
+		if (atd.oscillator_track.is_enabled) {
+			// oscillate the signal then add the samples to out_buf
+			for (dsp::frame_real_t& curr_frame : atd.wave.samples) {
+				const dsp::sample_real_t sample = atd.oscillator_track.data.calc_next_sample();
+
+				curr_frame.left_sample += sample;
+				curr_frame.right_sample += sample;
+			}
 		}
 
-		// populate the wave
-		for (size_t i = 0; i < atd.wave.samples.size(); i++) {
-			// loop the audio
-			if (atd.sample_index >= atd.signal->samples.size()) {
-				atd.sample_index = 0;
+		if (atd.signal_track.is_enabled) {
+			// go through the signal then add the samples to out_buf
+			for (dsp::frame_real_t& curr_frame : atd.wave.samples) {
+				if (atd.sample_index >= atd.signal_track.data->samples.size()) {
+					atd.sample_index = 0;
+				}
+
+				curr_frame += atd.signal_track.data->samples.at(atd.sample_index);
+
+				// TODO this should probably be stored in the signal_track somewhere rather than
+				// in the AudioThreadData
+				atd.sample_index++;
 			}
+		}
 
-			atd.wave.samples.at(i) = atd.signal->samples.at(atd.sample_index);
-			atd.sample_index++;
-
+		for (size_t i = 0; i < atd.wave.samples.size(); i++) {
 			dsp::frame_real_t& curr_frame = atd.wave.samples.at(i);
 
 			curr_frame *= atd.amplitude_interpolator.get_current_val();
-
 			atd.amplitude_interpolator.step();
 
 			// copy wave into output buffer
@@ -289,12 +311,15 @@ bool process_message(AudioThreadData& atd, const stac::lfmq::Message<>& msg) {
 	case stac::lfmq::MessageType::STOP:
 		successfully_processed = process_stop_message(atd);
 		break;
-	case stac::lfmq::MessageType::EFFECT_ADDED:
+	case stac::lfmq::MessageType::TOGGLE_OSCILLATOR_TRACK:
 	{
-		const dsp::Signal<dsp::frame_real_t>* const signal_ptr = msg.get_payload<const dsp::Signal<dsp::frame_real_t>* const>();
-		successfully_processed = process_effect_added(atd, signal_ptr);
+		const dsp::frequency_hz_t tone_frequency = msg.get_payload<dsp::frequency_hz_t>();
+		successfully_processed = process_toggle_oscillator_track(atd, tone_frequency);
 		break;
 	}
+	case stac::lfmq::MessageType::TOGGLE_SIGNAL_TRACK:
+		successfully_processed = process_toggle_signal_track(atd);
+		break;
 	case stac::lfmq::MessageType::RECORD_DEBUG_SAMPLES:
 		successfully_processed = process_record_debug_samples(atd);
 		break;
@@ -311,9 +336,9 @@ bool process_message(AudioThreadData& atd, const stac::lfmq::Message<>& msg) {
  * one at the requested time so that audio glitches are avoided
  */
 bool process_play_message(AudioThreadData& atd, const dsp::time_ms_discrete_t time) {
-	const size_t sample_index = dsp::utils::sample_index_from_time(atd.signal->sample_rate, time);
+	const size_t sample_index = dsp::utils::sample_index_from_time(atd.signal_track.data->sample_rate, time);
 
-	if (sample_index >= atd.signal->samples.size()) {
+	if (sample_index >= atd.signal_track.data->samples.size()) {
 		return false;
 	}
 
@@ -369,10 +394,15 @@ bool process_stop_message(AudioThreadData& atd) {
 	return true;
 }
 
-bool process_effect_added(AudioThreadData& atd, const dsp::Signal<dsp::frame_real_t>* const signal_ptr) {
-	atd.state        = AudioThreadState::PLAYING;
-	atd.sample_index = 0;
-	atd.signal       = signal_ptr;
+bool process_toggle_oscillator_track(AudioThreadData& atd, const dsp::frequency_hz_t tone_frequency) {
+	atd.oscillator_track.is_enabled = !atd.oscillator_track.is_enabled;
+	atd.oscillator_track.data.set_fundamental_frequency(tone_frequency);
+
+	return true;
+}
+
+bool process_toggle_signal_track(AudioThreadData& atd) {
+	atd.signal_track.is_enabled = !atd.signal_track.is_enabled;
 
 	return true;
 }
@@ -384,22 +414,24 @@ bool process_record_debug_samples(AudioThreadData& atd) {
 }
 
 enum class UserChoices : uint8_t {
-	PLAY_AUDIO_FROM_BEGINNING = 1,
+	PLAY_SIGNAL_FROM_BEGINNING = 1,
 	PAUSE_OR_RESUME_AUDIO     = 2,
 	TOGGLE_MUTE               = 3,
 	STOP_PLAYBACK             = 4,
-	PLAY_NOTE                 = 5,
-	RECORD_DEBUG_SAMPLES      = 6
+	TOGGLE_NOTE_TRACK         = 5,
+	TOGGLE_SIGNAL_TRACK       = 6,
+	RECORD_DEBUG_SAMPLES      = 7
 };
 
 void display_options() {
 	std::cout << "Choose one of the following options:\n"
-		<< static_cast<int32_t>(UserChoices::PLAY_AUDIO_FROM_BEGINNING) << ". Play Audio From Beginning\n"
-		<< static_cast<int32_t>(UserChoices::PAUSE_OR_RESUME_AUDIO)     << ". Pause/Resume Audio\n"
-		<< static_cast<int32_t>(UserChoices::TOGGLE_MUTE)               << ". Toggle Mute\n"
-		<< static_cast<int32_t>(UserChoices::STOP_PLAYBACK)             << ". Stop\n"
-		<< static_cast<int32_t>(UserChoices::PLAY_NOTE)                 << ". Play Note\n"
-		<< static_cast<int32_t>(UserChoices::RECORD_DEBUG_SAMPLES)      << ". Record Debug Samples\n"
+		<< static_cast<int32_t>(UserChoices::PLAY_SIGNAL_FROM_BEGINNING) << ". Play Signal From Beginning\n"
+		<< static_cast<int32_t>(UserChoices::PAUSE_OR_RESUME_AUDIO)      << ". Pause/Resume Audio\n"
+		<< static_cast<int32_t>(UserChoices::TOGGLE_MUTE)                << ". Toggle Mute\n"
+		<< static_cast<int32_t>(UserChoices::STOP_PLAYBACK)              << ". Stop\n"
+		<< static_cast<int32_t>(UserChoices::TOGGLE_NOTE_TRACK)          << ". Toggle Note Track\n"
+		<< static_cast<int32_t>(UserChoices::TOGGLE_SIGNAL_TRACK)        << ". Toggle Signal Track\n"
+		<< static_cast<int32_t>(UserChoices::RECORD_DEBUG_SAMPLES)       << ". Record Debug Samples\n"
 		<< "Selected option: ";
 }
 
@@ -420,7 +452,7 @@ stac::lfmq::MessageType process_user_input() {
 	stac::lfmq::MessageMetadata msg_metadata(stac::lfmq::MessageType::UNKNOWN);
 
 	switch (static_cast<UserChoices>(option)) {
-	case UserChoices::PLAY_AUDIO_FROM_BEGINNING:
+	case UserChoices::PLAY_SIGNAL_FROM_BEGINNING:
 		msg_metadata.type = stac::lfmq::MessageType::PLAY_AT;
 		// the cast is necessary so the Message is able to correctly deduce the type
 		msg.set_payload(static_cast<dsp::time_ms_discrete_t>(0));
@@ -434,19 +466,17 @@ stac::lfmq::MessageType process_user_input() {
 	case UserChoices::STOP_PLAYBACK:
 		msg_metadata.type = stac::lfmq::MessageType::STOP;
 		break;
-	case UserChoices::PLAY_NOTE:
+	case UserChoices::TOGGLE_NOTE_TRACK:
 	{
-		static constexpr stac::Tone tone = { .note = stac::Note::C, .octave = stac::Octave::ZERO };
+		static constexpr stac::Tone tone = { .note = stac::Note::A, .octave = stac::Octave::TWO };
 
-		static const dsp::Signal<dsp::frame_real_t> signal = {
-			.sample_rate = dsp::DEFAULT_SAMPLE_RATE,
-			.samples = stac::generate_sin_signal<dsp::frame_real_t>(tone.frequency(), dsp::DEFAULT_SAMPLE_RATE)
-		};
-
-		msg_metadata.type = stac::lfmq::MessageType::EFFECT_ADDED;
-		msg.set_payload(&signal);
+		msg_metadata.type = stac::lfmq::MessageType::TOGGLE_OSCILLATOR_TRACK;
+		msg.set_payload(tone.frequency());
 		break;
 	}
+	case UserChoices::TOGGLE_SIGNAL_TRACK:
+		msg_metadata.type = stac::lfmq::MessageType::TOGGLE_SIGNAL_TRACK;
+		break;
 	case UserChoices::RECORD_DEBUG_SAMPLES:
 		msg_metadata.type = stac::lfmq::MessageType::RECORD_DEBUG_SAMPLES;
 		break;

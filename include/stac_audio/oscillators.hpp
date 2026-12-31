@@ -48,9 +48,11 @@ struct Oscillator {
 	sample_type calc_next_sample() {
 		const sample_type next_sample = static_cast<sample_type>(std::sin(this->fundamental_frequency_radians * (static_cast<double>(this->sample_index) / this->sample_rate)));
 
-		this->sample_index++;
-
 		return next_sample;
+	}
+
+	void step() {
+		this->sample_index++;
 	}
 
 	[[nodiscard]]

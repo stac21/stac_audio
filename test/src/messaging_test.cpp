@@ -209,6 +209,8 @@ int32_t audio_thread_callback(const void* input_buffer, void* output_buffer,
 			for (dsp::frame_real_t& curr_frame : atd.wave.samples) {
 				const dsp::sample_real_t sample = atd.oscillator_track.data.calc_next_sample();
 
+				atd.oscillator_track.data.step();
+
 				curr_frame.left_sample += sample;
 				curr_frame.right_sample += sample;
 			}

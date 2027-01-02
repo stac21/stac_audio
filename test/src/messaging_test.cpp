@@ -13,16 +13,84 @@
 #include <sndfile.h>
 #include <charconv>
 #include <future>
-#include <limits>
 #include <optional>
-#include <numbers>
 #include <stac_audio/message.hpp>
 #include <stac_audio/lock_free_queue.hpp>
+
+#include <GLFW/glfw3.h>
+#include "imgui.h"
+#include "backends/imgui_impl_glfw.h"
+#include "backends/imgui_impl_opengl3.h"
+
 
 #define CHECK_PA_ERROR(err)\
 	if (err != paNoError) {\
 		std::cout << "PaError #: " << err << ", Message: " << Pa_GetErrorText(err) << "\n";\
 	}\
+
+static_assert(false, "Create a logger utility which supports operator<< that is thread-safe (probably should be)");
+
+void glfw_error_callback(int error, const char* description) {
+	std::cerr << "GLFW Error " << error << ": " << description;
+}
+
+void frame_buffer_size_callback(GLFWwindow* window, int width, int height) {
+	(void)window;
+	glViewport(0, 0, width, height);
+}
+
+// TODO look into using ImGui for keyboard inputs. Though I don't think
+// I want to use ImGui for that since it sort of ties me into using
+// ImGui as opposed to other gui libraries
+void process_keyboard_input(GLFWwindow* window) {
+	// TODO account for the case when these keys are released as well
+
+	if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS) {
+		// octave up
+	}
+	if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS) {
+		// octave down
+	}
+	if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS)  {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_4) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_5) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_6) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_7) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_8) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_9) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_0) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_MINUS) == GLFW_PRESS) {
+
+	}
+	if (glfwGetKey(window, GLFW_KEY_EQUAL) == GLFW_PRESS) {
+
+	}
+}
 
 int32_t audio_thread(dsp::Signal<dsp::frame_real_t> signal);
 int32_t audio_thread_callback(const void* input_buffer, void* output_buffer,
@@ -43,6 +111,66 @@ stac::lfmq::MessageType process_user_input();
 stac::lfmq::SpscQueue<stac::lfmq::Message<>, 10> g_message_queue;
 
 int main() {
+	glfwSetErrorCallback(glfw_error_callback);
+	if (glfwInit() == 0) {
+		std::cout << "Unable to initialize glfw\n";
+		return 1;
+	}
+
+#if defined(__APPLE__)
+	const char* glsl_version = "#version 150";
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
+	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+	glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+#else
+	const char* glsl_version = "#version 130";
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+#endif
+
+	const float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
+	GLFWwindow* const glfw_window = glfwCreateWindow(static_cast<int>(1280 * main_scale),
+	                                                 static_cast<int>(800 * main_scale),
+	                                                 "Stac Audio",
+	                                                 nullptr,
+	                                                 nullptr);
+	if (glfw_window == nullptr) {
+		std::cout << "Unable to create window\n";
+		glfwTerminate();
+		return 1;
+	}
+
+	glfwSetFramebufferSizeCallback(glfw_window, frame_buffer_size_callback);
+	glfwMakeContextCurrent(glfw_window);
+	glfwSwapInterval(1); // enable vsync
+
+	// setup Dear ImGui context
+	IMGUI_CHECKVERSION();
+	ImGui::CreateContext();
+	ImGuiIO& imgui_io = ImGui::GetIO();
+	imgui_io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+	// setup Dear ImGui style
+	ImGui::StyleColorsDark();
+
+	// setup scaling
+	{
+		ImGuiStyle& imgui_style = ImGui::GetStyle();
+		imgui_style.ScaleAllSizes(main_scale);
+		imgui_style.FontScaleDpi = main_scale;
+	}
+
+	// setup Dear ImGui platform/renderer backends
+	ImGui_ImplGlfw_InitForOpenGL(glfw_window, true);
+	ImGui_ImplOpenGL3_Init(glsl_version);
+
+	ImGuiWindowFlags main_window_flags = ImGuiWindowFlags_NoResize |
+	                                     ImGuiWindowFlags_NoTitleBar |
+	                                     ImGuiWindowFlags_NoMove |
+	                                     ImGuiWindowFlags_NoCollapse |
+	                                     ImGuiWindowFlags_NoDecoration |
+	                                     ImGuiWindowFlags_NoBringToFrontOnFocus; // prevent other windows from being rendered behind this window when it is brought to focus
 	static constexpr char FILE_PATH[] = "C:/Users/MyNam/source/repos/audio_lib/test/file.wav";
 	//static constexpr char FILE_PATH[] = "/home/grant/projects/git/audio_lib/test/file.wav";
 	// std::optional<dsp::Signal<dsp::frame_real_t>> signal;
@@ -57,12 +185,84 @@ int main() {
 	std::future<int32_t> audio_t = std::async(std::launch::async, audio_thread, signal.value());
 	stac::lfmq::MessageType msg_type = stac::lfmq::MessageType::UNKNOWN;
 
-	while (msg_type != stac::lfmq::MessageType::STOP) {
-		display_options();
-		msg_type = process_user_input();
+	while (glfwWindowShouldClose(glfw_window) == 0) {
+		// display_options();
+		// msg_type = process_user_input();
+
+		glfwPollEvents();
+
+		if (glfwGetWindowAttrib(glfw_window, GLFW_ICONIFIED) != 0) {
+			// sleep for 10 ms if the window is minimized.
+			// This should be reevaluated if this loop does anything besides handling
+			// user input and drawing the gui state
+			ImGui_ImplGlfw_Sleep(10);
+
+			continue;
+		}
+
+		process_keyboard_input(glfw_window);
+
+		ImGui_ImplOpenGL3_NewFrame();
+		ImGui_ImplGlfw_NewFrame();
+		ImGui::NewFrame();
+
+		ImGui::SetNextWindowPos(ImVec2(0, 0));
+		ImGui::SetNextWindowSize(imgui_io.DisplaySize);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+
+		ImGui::PopStyleVar(1);
+
+		// Draw the main window
+		ImGui::Begin("Hello World", nullptr, main_window_flags);
+
+		if (ImGui::Button("Play Audio File From Beginning")) {
+			std::cout << "Play Audio File From Beginning Clicked\n";
+		}
+
+		if (ImGui::BeginMenuBar()) {
+			if (ImGui::BeginMenu("File")) {
+				if (ImGui::MenuItem("Open Audio File", "Ctrl+O")) {
+					std::cout << "Clicked Open\n";
+				}
+
+				ImGui::EndMenu();
+			}
+
+			ImGui::EndMenuBar();
+		}
+
+		ImGui::End();
+
+		ImGui::EndFrame();
+		ImGui::Render();
+
+		static constexpr ImVec4 clear_color(0.45f, 0.55f, 0.60f, 1.00f);
+		glClearColor(clear_color.x * clear_color.w, clear_color.y * clear_color.w, clear_color.z * clear_color.w, clear_color.w);
+		glClear(GL_COLOR_BUFFER_BIT);
+
+		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+		glfwSwapBuffers(glfw_window);
 	}
 
-	audio_t.wait();
+	std::cout << "Exited loop\n";
+
+	{
+		// tell the audio thread to stop before cleaning up the window
+		stac::lfmq::Message msg;
+		msg.metadata.type = stac::lfmq::MessageType::STOP;
+
+		g_message_queue.push(msg);
+
+		audio_t.wait();
+	}
+
+	ImGui_ImplOpenGL3_Shutdown();
+	ImGui_ImplGlfw_Shutdown();
+	ImGui::DestroyContext();
+
+	glfwDestroyWindow(glfw_window);
+	glfwTerminate();
 
 	return 0;
 }

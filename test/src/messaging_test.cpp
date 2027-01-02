@@ -30,8 +30,6 @@
 		std::cout << "PaError #: " << err << ", Message: " << Pa_GetErrorText(err) << "\n";\
 	}\
 
-static_assert(false, "Create a logger utility which supports operator<< that is thread-safe (probably should be)");
-
 void glfw_error_callback(int error, const char* description) {
 	std::cerr << "GLFW Error " << error << ": " << description;
 }

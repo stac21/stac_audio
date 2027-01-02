@@ -171,14 +171,21 @@ int main() {
 	                                     ImGuiWindowFlags_NoCollapse |
 	                                     ImGuiWindowFlags_NoDecoration |
 	                                     ImGuiWindowFlags_NoBringToFrontOnFocus; // prevent other windows from being rendered behind this window when it is brought to focus
+	{
+		const std::filesystem::path log_output_file_path = stac::file_utils::get_executable_path().value() / "log_file.log";
+		if (!stac::Logger::set_and_open_file_path(log_output_file_path)) {
+			std::cout << "Unable to open log file for writing: " << log_output_file_path << "\n";
+		}
+	}
 	static constexpr char FILE_PATH[] = "C:/Users/MyNam/source/repos/audio_lib/test/file.wav";
-	//static constexpr char FILE_PATH[] = "/home/grant/projects/git/audio_lib/test/file.wav";
+	// static constexpr char FILE_PATH[] = "/home/grant/projects/git/audio_lib/test/file.wav";
 	// std::optional<dsp::Signal<dsp::frame_real_t>> signal;
 	// signal = read_snd_file(&FILE_PATH[0]);
 	std::expected<dsp::Signal<dsp::frame_real_t>, int> signal = stac::file_utils::read_snd_file(&FILE_PATH[0]);
 
 	if (!signal.has_value()) {
-		std::cout << "Unable to open file for reading: " << &FILE_PATH[0] << ", error: " << signal.error() << ", error string: " << sf_error_number(signal.error()) << "\n";
+		stac::Logger::log(stac::Logger::Level::warning, "Unable to open file for reading: ", &FILE_PATH[0], ", error", signal.error(), ", error string: ", sf_error_number(signal.error()));
+		// std::cout << "Unable to open file for reading: " << &FILE_PATH[0] << ", error: " << signal.error() << ", error string: " << sf_error_number(signal.error()) << "\n";
 		return signal.error();
 	}
 

@@ -6,6 +6,8 @@ find_library(fftw3_LIBRARY_PATH fftw3)
 
 find_package(SndFile REQUIRED)
 find_package(PortAudio REQUIRED)
+find_package(OpenGL REQUIRED)
+find_package(glfw3 CONFIG REQUIRED)
 
 set(TARGET stac_audio)
 
@@ -34,10 +36,32 @@ set(
         ${INCLUDE_DIR}/interpolator.hpp
 )
 
+set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/submodules/imgui)
+set(IMGUI_SOURCE_FILES
+    ${IMGUI_DIR}/imconfig.h
+    ${IMGUI_DIR}/imgui.h
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_demo.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_internal.h
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/imstb_rectpack.h
+    ${IMGUI_DIR}/imstb_textedit.h
+    ${IMGUI_DIR}/imstb_truetype.h
+    ${IMGUI_DIR}/backends/imgui_impl_glfw.h
+    ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_opengl3.h
+    ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+    ${IMGUI_DIR}/misc/cpp/imgui_stdlib.h
+    ${IMGUI_DIR}/misc/cpp/imgui_stdlib.cpp
+)
+
 add_library(${TARGET}
     menu.cpp
     file_utils.cpp
     ${HEADER_FILES}
+    ${IMGUI_SOURCE_FILES}
 )
 add_library(${TARGET}::${TARGET} ALIAS ${TARGET})
 
@@ -50,11 +74,14 @@ set_target_properties(${TARGET}
 target_link_libraries(${TARGET} PUBLIC PortAudio::portaudio)
 target_link_libraries(${TARGET} PUBLIC SndFile::sndfile)
 target_link_libraries(${TARGET} PUBLIC ${fftw3_LIBRARY_PATH})
+target_link_libraries(${TARGET} PUBLIC OpenGL::GL)
+target_link_libraries(${TARGET} PUBLIC glfw)
 
 target_include_directories(${TARGET}
     PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    $<BUILD_INTERFACE:${IMGUI_DIR}>
     PRIVATE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/${INCLUDE_DIR}>
 )

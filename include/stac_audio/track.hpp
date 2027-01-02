@@ -10,7 +10,7 @@ struct Track {
 	Track() = default;
 
 	template<typename ... _Args>
-	explicit Track(_Args ... args ) :
+	explicit Track(_Args&& ... args ) :
 		data(std::forward<_Args>(args)...)
 	{}
 

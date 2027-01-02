@@ -1,6 +1,18 @@
 #include <iostream>
 #include <chrono>
 #include <format>
+#include <expected>
+#include <charconv>
+#include <future>
+#include <optional>
+
+#include <portaudio.h>
+#include <sndfile.h>
+
+#include <GLFW/glfw3.h>
+#include "imgui.h"
+#include "backends/imgui_impl_glfw.h"
+#include "backends/imgui_impl_opengl3.h"
 
 #include <stac_audio/dsp_declarations.hpp>
 #include <stac_audio/signals.hpp>
@@ -10,20 +22,8 @@
 #include <stac_audio/oscillators.hpp>
 #include <stac_audio/file_utils.hpp>
 #include <stac_audio/interpolator.hpp>
-
-#include <portaudio.h>
-#include <sndfile.h>
-#include <charconv>
-#include <future>
-#include <optional>
 #include <stac_audio/message.hpp>
 #include <stac_audio/lock_free_queue.hpp>
-
-#include <GLFW/glfw3.h>
-#include "imgui.h"
-#include "backends/imgui_impl_glfw.h"
-#include "backends/imgui_impl_opengl3.h"
-
 
 #define CHECK_PA_ERROR(err)\
 	if (err != paNoError) {\
